@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0b1736">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="AZ Finance">
+  <meta name="description" content="Private offline personal income and expense tracker in MMK">
+  <title>AZ Personal Finance</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <div id="lockScreen" class="lock-screen hidden" aria-hidden="true">
+      <div class="lock-card">
+        <div class="brand-mark brand-mark-large">AZ</div>
+        <p class="eyebrow">PRIVATE FINANCE</p>
+        <h1>Welcome back</h1>
+        <p class="muted">Enter your 4-digit PIN to unlock.</p>
+        <form id="unlockForm" class="pin-form">
+          <input id="unlockPin" class="pin-input" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" aria-label="4-digit PIN" required>
+          <button class="button button-primary button-block" type="submit">Unlock</button>
+          <p id="unlockError" class="form-error" role="alert"></p>
+        </form>
+      </div>
+    </div>
+
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-mark">AZ</div>
+        <div>
+          <p class="eyebrow">PERSONAL FINANCE</p>
+          <h1>Money overview</h1>
+        </div>
+      </div>
+      <button id="themeToggle" class="icon-button" type="button" aria-label="Toggle dark mode" title="Toggle dark mode">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="4"/></svg>
+      </button>
+    </header>
+
+    <main class="main-content">
+      <section id="view-home" class="view active" aria-labelledby="homeTitle">
+        <div class="month-row">
+          <button id="monthPrev" class="icon-button icon-button-small" type="button" aria-label="Previous month">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <div class="month-label">
+            <span id="homeTitle" class="eyebrow">MONTHLY OVERVIEW</span>
+            <strong id="monthLabel">August 2026</strong>
+          </div>
+          <button id="monthNext" class="icon-button icon-button-small" type="button" aria-label="Next month">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+        </div>
+
+        <article class="balance-card">
+          <div class="balance-card-top">
+            <div>
+              <p>Net balance</p>
+              <strong id="netBalance">0 MMK</strong>
+            </div>
+            <span id="balanceStatus" class="status-label">On track</span>
+          </div>
+          <div class="summary-grid">
+            <div>
+              <span class="summary-dot income-dot"></span>
+              <p>Income</p>
+              <strong id="incomeTotal">0 MMK</strong>
+            </div>
+            <div>
+              <span class="summary-dot expense-dot"></span>
+              <p>Expenses</p>
+              <strong id="expenseTotal">0 MMK</strong>
+            </div>
+          </div>
+        </article>
+
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">SPENDING</p>
+            <h2>By category</h2>
+          </div>
+          <button class="text-button" data-nav="budget" type="button">View budget</button>
+        </div>
+        <article class="panel" id="categoryPanel">
+          <div id="categoryBreakdown" class="category-breakdown"></div>
+          <div id="categoryEmpty" class="empty-state">
+            <span class="empty-icon">＋</span>
+            <strong>No expenses yet</strong>
+            <p>Add your first expense to see the breakdown.</p>
+          </div>
+        </article>
+
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">ACTIVITY</p>
+            <h2>Recent transactions</h2>
+          </div>
+          <button class="text-button" data-nav="transactions" type="button">See all</button>
+        </div>
+        <div id="recentTransactions" class="transaction-list"></div>
+        <div id="recentEmpty" class="empty-state empty-card">
+          <span class="empty-icon">↗</span>
+          <strong>Start tracking today</strong>
+          <p>Your income and expenses will appear here.</p>
+          <button class="button button-secondary" data-open-transaction="expense" type="button">Add expense</button>
+        </div>
+      </section>
+
+      <section id="view-transactions" class="view" aria-labelledby="transactionsTitle">
+        <div class="page-heading">
+          <p class="eyebrow">COMPLETE LEDGER</p>
+          <h2 id="transactionsTitle">Transactions</h2>
+          <p class="muted">Search, review and edit every entry.</p>
+        </div>
+        <div class="filter-panel">
+          <label class="search-field">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            <input id="transactionSearch" type="search" placeholder="Search transactions">
+          </label>
+          <div class="filter-row">
+            <select id="typeFilter" aria-label="Filter by type">
+              <option value="all">All types</option>
+              <option value="income">Income</option>
+              <option value="expense">Expenses</option>
+            </select>
+            <select id="categoryFilter" aria-label="Filter by category">
+              <option value="all">All categories</option>
+            </select>
+          </div>
+        </div>
+        <div id="allTransactions" class="transaction-list transaction-list-spaced"></div>
+        <div id="transactionsEmpty" class="empty-state empty-card hidden">
+          <strong>No matching transactions</strong>
+          <p>Try changing your filters or add a new entry.</p>
+        </div>
+      </section>
+
+      <section id="view-budget" class="view" aria-labelledby="budgetTitle">
+        <div class="page-heading">
+          <p class="eyebrow">MONTHLY PLAN</p>
+          <h2 id="budgetTitle">Budget</h2>
+          <p class="muted">Set one monthly limit and monitor your spending.</p>
+        </div>
+        <article class="budget-hero">
+          <div class="budget-ring" id="budgetRing">
+            <div>
+              <strong id="budgetPercent">0%</strong>
+              <span>used</span>
+            </div>
+          </div>
+          <div class="budget-copy">
+            <span>Remaining this month</span>
+            <strong id="budgetRemaining">0 MMK</strong>
+            <p><span id="budgetSpent">0 MMK</span> spent of <span id="budgetLimitLabel">0 MMK</span></p>
+          </div>
+        </article>
+        <form id="budgetForm" class="panel form-panel">
+          <label class="field-label" for="budgetAmount">Monthly expense budget</label>
+          <div class="amount-field compact-amount">
+            <input id="budgetAmount" type="number" min="0" step="1000" inputmode="numeric" placeholder="0">
+            <span>MMK</span>
+          </div>
+          <button class="button button-primary button-block" type="submit">Save monthly budget</button>
+        </form>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">DETAILS</p>
+            <h2>Category progress</h2>
+          </div>
+        </div>
+        <div id="budgetCategories" class="panel category-breakdown"></div>
+      </section>
+
+      <section id="view-settings" class="view" aria-labelledby="settingsTitle">
+        <div class="page-heading">
+          <p class="eyebrow">PREFERENCES & DATA</p>
+          <h2 id="settingsTitle">Settings</h2>
+          <p class="muted">Keep your tracker private and your records backed up.</p>
+        </div>
+        <article class="settings-card">
+          <div class="settings-icon">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          </div>
+          <div class="settings-copy">
+            <strong>App PIN</strong>
+            <p id="pinStatus">No PIN is set</p>
+          </div>
+          <button id="pinAction" class="button button-small button-secondary" type="button">Set PIN</button>
+        </article>
+        <article class="settings-card">
+          <div class="settings-icon">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 19h14"/></svg>
+          </div>
+          <div class="settings-copy">
+            <strong>Backup</strong>
+            <p>Save a complete JSON backup to Files or iCloud Drive.</p>
+          </div>
+          <button id="backupButton" class="button button-small button-secondary" type="button">Back up</button>
+        </article>
+        <article class="settings-card">
+          <div class="settings-icon">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21V9m0 0 4 4m-4-4-4 4"/><path d="M5 5h14"/></svg>
+          </div>
+          <div class="settings-copy">
+            <strong>Restore</strong>
+            <p>Restore records from an AZ Finance backup file.</p>
+          </div>
+          <button id="restoreButton" class="button button-small button-secondary" type="button">Restore</button>
+          <input id="restoreInput" type="file" accept="application/json,.json" hidden>
+        </article>
+        <article class="settings-card">
+          <div class="settings-icon">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+          </div>
+          <div class="settings-copy">
+            <strong>Export CSV</strong>
+            <p>Open your transaction history in Excel or Numbers.</p>
+          </div>
+          <button id="csvButton" class="button button-small button-secondary" type="button">Export</button>
+        </article>
+        <article class="privacy-note">
+          <strong>Stored only on this device</strong>
+          <p>Your financial records are kept in this browser on this iPhone. They are not uploaded to GitHub. Create regular backups before clearing website data or changing devices.</p>
+        </article>
+        <button id="clearDataButton" class="danger-button" type="button">Delete all financial data</button>
+      </section>
+    </main>
+
+    <button id="quickAdd" class="quick-add" type="button" aria-label="Add transaction">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <button class="nav-item active" data-view="home" type="button">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10M9 20v-6h6v6"/></svg>
+        <span>Home</span>
+      </button>
+      <button class="nav-item" data-view="transactions" type="button">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r=".5"/><circle cx="3.5" cy="12" r=".5"/><circle cx="3.5" cy="18" r=".5"/></svg>
+        <span>Transactions</span>
+      </button>
+      <button class="nav-item" data-view="budget" type="button">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>
+        <span>Budget</span>
+      </button>
+      <button class="nav-item" data-view="settings" type="button">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+        <span>Settings</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="transactionModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">TRANSACTION</p>
+          <h2 id="modalTitle">Add transaction</h2>
+        </div>
+        <button class="icon-button" data-close-modal type="button" aria-label="Close">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <form id="transactionForm" class="transaction-form">
+        <input id="transactionId" type="hidden">
+        <div class="segmented-control" role="group" aria-label="Transaction type">
+          <button class="segment active" data-type="expense" type="button">Expense</button>
+          <button class="segment" data-type="income" type="button">Income</button>
+        </div>
+        <input id="transactionType" type="hidden" value="expense">
+        <label class="field-group">
+          <span>Amount</span>
+          <div class="amount-field">
+            <input id="transactionAmount" type="number" min="1" step="1000" inputmode="numeric" placeholder="0" required>
+            <b>MMK</b>
+          </div>
+        </label>
+        <div class="two-column">
+          <label class="field-group">
+            <span>Date</span>
+            <input id="transactionDate" type="date" required>
+          </label>
+          <label class="field-group">
+            <span>Account</span>
+            <select id="transactionAccount" required>
+              <option>Cash</option>
+              <option>Bank</option>
+              <option>KBZPay</option>
+              <option>WavePay</option>
+              <option>Card</option>
+            </select>
+          </label>
+        </div>
+        <label class="field-group">
+          <span>Category</span>
+          <select id="transactionCategory" required></select>
+        </label>
+        <div id="standardFields">
+          <label class="field-group">
+            <span>Description</span>
+            <input id="transactionDescription" type="text" maxlength="80" placeholder="What was this for?">
+          </label>
+          <label class="field-group">
+            <span>Notes <em>Optional</em></span>
+            <textarea id="transactionNotes" rows="3" maxlength="240" placeholder="Add a note"></textarea>
+          </label>
+        </div>
+        <fieldset id="loanFields" class="loan-fields hidden">
+          <legend>Loan repayment details</legend>
+          <label class="field-group">
+            <span>Name</span>
+            <input id="loanName" type="text" maxlength="80" placeholder="Person or loan name">
+          </label>
+          <label class="field-group">
+            <span>Description</span>
+            <textarea id="loanDescription" rows="2" maxlength="240" placeholder="Purpose or repayment details"></textarea>
+          </label>
+          <label class="field-group">
+            <span>Term</span>
+            <input id="loanTerm" type="text" maxlength="80" placeholder="Example: Month 3 of 12">
+          </label>
+          <label class="field-group">
+            <span>Remark</span>
+            <textarea id="loanRemark" rows="2" maxlength="240" placeholder="Additional remark"></textarea>
+          </label>
+        </fieldset>
+        <p id="transactionError" class="form-error" role="alert"></p>
+        <div class="modal-actions">
+          <button id="deleteTransaction" class="button button-danger hidden" type="button">Delete</button>
+          <button id="saveTransactionButton" class="button button-primary" type="button" onclick="window.AZFinance.saveTransaction(event)">Save transaction</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="pinModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pinModalTitle">
+    <div class="modal-backdrop" data-close-pin></div>
+    <div class="dialog-card">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">PRIVACY</p>
+          <h2 id="pinModalTitle">Set a 4-digit PIN</h2>
+        </div>
+        <button class="icon-button" data-close-pin type="button" aria-label="Close">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <form id="pinForm">
+        <label class="field-group">
+          <span>New PIN</span>
+          <input id="newPin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="new-password" required>
+        </label>
+        <label class="field-group">
+          <span>Confirm PIN</span>
+          <input id="confirmPin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="new-password" required>
+        </label>
+        <p class="privacy-small">The PIN prevents casual access on this device. It does not encrypt your backup files.</p>
+        <p id="pinError" class="form-error" role="alert"></p>
+        <button class="button button-primary button-block" type="submit">Save PIN</button>
+        <button id="removePinButton" class="danger-button hidden" type="button">Remove current PIN</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="confirmModal" class="modal hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-backdrop"></div>
+    <div class="dialog-card dialog-card-small">
+      <h2 id="confirmTitle">Are you sure?</h2>
+      <p id="confirmMessage" class="muted"></p>
+      <div class="confirm-actions">
+        <button id="confirmCancel" class="button button-secondary" type="button">Cancel</button>
+        <button id="confirmAccept" class="button button-danger" type="button">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="app.js?v=4" defer></script>
+</body>
+</html>

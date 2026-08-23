@@ -13,20 +13,35 @@ A private, offline-first Personal Income & Expense Tracker designed for iPhone.
 - Dedicated **MOM Medicine** and **DAD Expense** categories
 - Dedicated **Charity**, **Maid**, **Relative** and **Personal** categories
 - **Loan Repayments** with Name, Description, Term and Remark
-- Manage income and expense categories inside the app: add, rename, archive and restore
+- Manage income and expense categories: add, rename, archive and restore
 - Cash, Bank, KBZPay, WavePay and Card accounts
-- Local 4-digit PIN lock
+- Local 4-digit App PIN lock
 - Dark mode
 - CSV export for Excel or Apple Numbers
 - PIN-encrypted backup and restore through Files or iCloud Drive
 - Backward-compatible restore for older unencrypted JSON backups
 - Offline support after the first successful load
 
+## Backup Safety Mode
+
+- Shows a red **Backup required** state after financial records change
+- Counts unbacked transaction, budget and category changes
+- Shows the last successful save/share date and time
+- Adds a red alert dot to Settings while a backup is required
+- Reminds you again when the app opens with unbacked records
+- Creates time-stamped `.azfinance` files so multiple backups can be kept each day
+
+iPhone requires a user action before a Web App can save or share a file. After tapping **Back up now**, choose **Save to Files → iCloud Drive**, then confirm **Synced with iCloud** in the Files app.
+
 ## Privacy
 
 Financial records are stored locally in the browser on the device. They are not stored in this GitHub repository and are not sent to a server.
 
 Create regular encrypted backups before clearing Safari website data, deleting the Home Screen app, renaming the repository, or changing devices.
+
+## Update without losing local records
+
+Upload the supplied update files to the existing repository and commit them to `main`. Do **not** delete and reinstall the Home Screen app. Open the installed app with internet access, wait briefly, force-close it, and reopen it to activate the latest offline files.
 
 ## Publish with GitHub Pages
 

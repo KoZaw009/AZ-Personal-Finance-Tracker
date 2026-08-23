@@ -3,7 +3,7 @@
 
   var STORE_KEY = "az_personal_finance_v1";
   var SESSION_KEY = "az_finance_unlocked";
-  var VERSION = 2;
+  var VERSION = 3;
   var BACKUP_FORMAT = "az-finance-encrypted-backup";
   var BACKUP_ITERATIONS = 310000;
   var DEFAULT_CATEGORIES = {
@@ -57,6 +57,12 @@
       transactions: [],
       monthlyBudgets: {},
       categories: cloneDefaultCategories(),
+      backupSafety: {
+        initialBackupRequired: false,
+        unbackedChanges: 0,
+        lastBackupAt: "",
+        lastChangeAt: ""
+      },
       settings: {
         theme: "light",
         pinHash: ""
@@ -73,6 +79,7 @@
       saved.settings.theme = saved.settings.theme || "light";
       saved.settings.pinHash = saved.settings.pinHash || "";
       normalizeCategories(saved);
+      normalizeBackupSafety(saved);
       return saved;
     } catch (error) {
       return defaultStore();
@@ -82,6 +89,44 @@
   function saveStore() {
     data.version = VERSION;
     localStorage.setItem(STORE_KEY, JSON.stringify(data));
+  }
+
+  function hasBackupRelevantData(store) {
+    if (store.transactions.length || Object.keys(store.monthlyBudgets || {}).length) return true;
+    return ["income", "expense"].some(function (type) {
+      return (store.categories[type] || []).some(function (category) {
+        var original = DEFAULT_CATEGORIES[type].find(function (item) { return item.id === category.id; });
+        return !original || category.archived || category.name !== original.name;
+      });
+    });
+  }
+
+  function normalizeBackupSafety(store) {
+    var safety = store.backupSafety && typeof store.backupSafety === "object" ? store.backupSafety : {};
+    var isMigration = !store.backupSafety;
+    store.backupSafety = {
+      initialBackupRequired: Boolean(safety.initialBackupRequired || (isMigration && hasBackupRelevantData(store))),
+      unbackedChanges: Math.max(0, Math.floor(Number(safety.unbackedChanges) || 0)),
+      lastBackupAt: typeof safety.lastBackupAt === "string" ? safety.lastBackupAt : "",
+      lastChangeAt: typeof safety.lastChangeAt === "string" ? safety.lastChangeAt : ""
+    };
+  }
+
+  function backupIsRequired() {
+    return Boolean(data.backupSafety.initialBackupRequired || data.backupSafety.unbackedChanges > 0);
+  }
+
+  function markBackupRequired() {
+    data.backupSafety.unbackedChanges = Math.min(9999, data.backupSafety.unbackedChanges + 1);
+    data.backupSafety.lastChangeAt = new Date().toISOString();
+  }
+
+  function markBackupSaved(savedAt) {
+    data.backupSafety.initialBackupRequired = false;
+    data.backupSafety.unbackedChanges = 0;
+    data.backupSafety.lastBackupAt = savedAt || new Date().toISOString();
+    saveStore();
+    renderSettings();
   }
 
   function todayString() {
@@ -115,6 +160,19 @@
       month: "short",
       day: "numeric",
       year: "numeric"
+    }).format(date);
+  }
+
+  function formatBackupDate(dateString) {
+    if (!dateString) return "Never";
+    var date = new Date(dateString);
+    if (Number.isNaN(date.getTime())) return "Unknown";
+    return new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit"
     }).format(date);
   }
 
@@ -399,6 +457,48 @@
     var archivedCount = categoriesFor("income").filter(function (item) { return item.archived; }).length +
       categoriesFor("expense").filter(function (item) { return item.archived; }).length;
     $("categoryStatus").textContent = activeCount + " active" + (archivedCount ? " · " + archivedCount + " archived" : "");
+    renderBackupSafety();
+  }
+
+  function renderBackupSafety() {
+    var safety = data.backupSafety;
+    var required = backupIsRequired();
+    var hasRecords = hasBackupRelevantData(data);
+    var card = $("backupSafetyCard");
+    var count = safety.unbackedChanges;
+    var status = "";
+    var detail = "";
+
+    card.classList.toggle("needs-backup", required);
+    card.classList.toggle("backup-current", !required && Boolean(safety.lastBackupAt));
+    $("backupNavBadge").classList.toggle("hidden", !required);
+    $("backupButton").textContent = required ? "Back up now" : "Back up";
+
+    if (required) {
+      status = "Backup required";
+      if (safety.initialBackupRequired && count) {
+        detail = "Existing records and " + count + " new " + (count === 1 ? "change need" : "changes need") + " a backup.";
+      } else if (safety.initialBackupRequired) {
+        detail = "Existing records need a new encrypted backup.";
+      } else {
+        detail = count + " unbacked " + (count === 1 ? "change" : "changes") + ".";
+      }
+    } else if (safety.lastBackupAt) {
+      status = "Backup up to date";
+      detail = "No unbacked financial changes.";
+    } else if (hasRecords) {
+      status = "Create your first backup";
+      detail = "These records have not been backed up from this app.";
+    } else {
+      status = "No backup needed yet";
+      detail = "Add a transaction, then save an encrypted backup.";
+    }
+
+    $("backupSafetyTitle").textContent = status;
+    $("backupSafetyDetail").textContent = detail;
+    $("lastBackupLabel").textContent = safety.lastBackupAt ?
+      "Last saved/shared: " + formatBackupDate(safety.lastBackupAt) :
+      "Last saved/shared: Never";
   }
 
   function renderCategoryManager() {
@@ -485,7 +585,7 @@
       data.transactions.forEach(function (transaction) {
         if (transaction.categoryId === category.id) transaction.category = name;
       });
-      showToast("Category renamed.");
+      showToast("Category renamed · Backup required.");
     } else {
       categoriesFor(categoryManagerType).push({
         id: "custom-" + categoryManagerType + "-" + uid(),
@@ -494,8 +594,9 @@
         archived: false,
         special: ""
       });
-      showToast("Category added.");
+      showToast("Category added · Backup required.");
     }
+    markBackupRequired();
     saveStore();
     populateCategoryFilter();
     renderSettings();
@@ -514,12 +615,13 @@
       }
     }
     category.archived = !category.archived;
+    markBackupRequired();
     saveStore();
     populateCategoryFilter();
     updateCategoryOptions($("transactionType").value, $("transactionCategory").value);
     renderSettings();
     renderCategoryManager();
-    showToast(category.archived ? "Category archived." : "Category restored.");
+    showToast((category.archived ? "Category archived" : "Category restored") + " · Backup required.");
   }
 
   function renderAll() {
@@ -689,10 +791,11 @@
     } else {
       data.transactions.push(transaction);
     }
+    markBackupRequired();
     saveStore();
     closeTransactionModal();
     renderAll();
-    showToast(existing ? "Transaction updated." : "Transaction saved.");
+    showToast((existing ? "Transaction updated" : "Transaction saved") + " · Backup required.");
   }
 
   function showConfirm(title, message, actionLabel, callback) {
@@ -713,11 +816,12 @@
     if (!id) return;
     showConfirm("Delete transaction?", "This entry will be permanently removed from this device.", "Delete", function () {
       data.transactions = data.transactions.filter(function (item) { return item.id !== id; });
+      markBackupRequired();
       saveStore();
       closeConfirm();
       closeTransactionModal();
       renderAll();
-      showToast("Transaction deleted.");
+      showToast("Transaction deleted · Backup required.");
     });
   }
 
@@ -812,13 +916,22 @@
     event.preventDefault();
     var amount = Math.max(0, Math.round(Number($("budgetAmount").value) || 0));
     data.monthlyBudgets[monthKey(currentMonth)] = amount;
+    markBackupRequired();
     saveStore();
     renderBudget();
-    showToast(amount ? "Monthly budget saved." : "Monthly budget cleared.");
+    renderSettings();
+    showToast((amount ? "Monthly budget saved" : "Monthly budget cleared") + " · Backup required.");
   }
 
   function fileNameDate() {
     return new Date().toISOString().slice(0, 10);
+  }
+
+  function fileNameTimestamp() {
+    var now = new Date();
+    var hours = String(now.getHours()).padStart(2, "0");
+    var minutes = String(now.getMinutes()).padStart(2, "0");
+    return todayString() + "-" + hours + minutes;
   }
 
   async function shareOrDownload(blob, fileName, title) {
@@ -958,7 +1071,7 @@
       };
       pendingBackupFile = {
         blob: new Blob([JSON.stringify(container)], { type: "application/octet-stream" }),
-        name: "AZ-Finance-Encrypted-Backup-" + fileNameDate() + ".azfinance"
+        name: "AZ-Finance-Encrypted-Backup-" + fileNameTimestamp() + ".azfinance"
       };
       $("prepareBackupButton").classList.add("hidden");
       $("saveEncryptedBackupButton").classList.remove("hidden");
@@ -976,8 +1089,9 @@
     if (!pendingBackupFile) return;
     var saved = await shareOrDownload(pendingBackupFile.blob, pendingBackupFile.name, "AZ Finance Encrypted Backup");
     if (!saved) return;
+    markBackupSaved(new Date().toISOString());
     closeBackupPinModal();
-    showToast("Encrypted backup saved or shared.");
+    showToast("Backup saved/shared · Confirm iCloud sync in Files.");
   }
 
   function csvCell(value) {
@@ -1026,6 +1140,12 @@
           transactions: restored.transactions,
           monthlyBudgets: restored.monthlyBudgets || {},
           categories: restored.categories || null,
+          backupSafety: {
+            initialBackupRequired: false,
+            unbackedChanges: 0,
+            lastBackupAt: restored.exportedAt || new Date().toISOString(),
+            lastChangeAt: ""
+          },
           settings: {
             theme: restored.settings && restored.settings.theme ? restored.settings.theme : data.settings.theme,
             pinHash: currentPinHash
@@ -1117,10 +1237,11 @@
     showConfirm("Delete all financial data?", "Every transaction and monthly budget will be permanently removed. Create a backup first if needed.", "Delete all", function () {
       data.transactions = [];
       data.monthlyBudgets = {};
+      markBackupRequired();
       saveStore();
       closeConfirm();
       renderAll();
-      showToast("All financial data deleted.");
+      showToast("All financial data deleted · Backup required.");
     });
   }
 
@@ -1241,7 +1362,12 @@
     registerServiceWorker();
 
     var standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
-    if (!standalone && !localStorage.getItem("az_install_tip_seen")) {
+    if (backupIsRequired()) {
+      setTimeout(function () {
+        var count = data.backupSafety.unbackedChanges;
+        showToast(count ? "Backup required: " + count + " unbacked " + (count === 1 ? "change." : "changes.") : "Backup required for existing records.");
+      }, 900);
+    } else if (!standalone && !localStorage.getItem("az_install_tip_seen")) {
       setTimeout(function () {
         showToast("Install on iPhone: Safari Share → Add to Home Screen.");
         localStorage.setItem("az_install_tip_seen", "true");
@@ -1250,7 +1376,11 @@
   }
 
   window.AZFinance = {
-    saveTransaction: saveTransaction
+    saveTransaction: saveTransaction,
+    backupIsRequired: backupIsRequired,
+    getBackupSafety: function () {
+      return JSON.parse(JSON.stringify(data.backupSafety));
+    }
   };
 
   document.addEventListener("DOMContentLoaded", init);

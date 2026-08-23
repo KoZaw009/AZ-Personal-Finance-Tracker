@@ -10,9 +10,9 @@
   <meta name="description" content="Private offline personal income and expense tracker in MMK">
   <title>AZ Personal Finance</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -203,13 +203,14 @@
           </div>
           <button id="categoryAction" class="button button-small button-secondary" type="button">Manage</button>
         </article>
-        <article class="settings-card">
+        <article id="backupSafetyCard" class="settings-card backup-safety-card">
           <div class="settings-icon">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 19h14"/></svg>
           </div>
-          <div class="settings-copy">
-            <strong>Encrypted Backup</strong>
-            <p>Protect a complete backup with a separate 6-digit PIN.</p>
+          <div class="settings-copy" aria-live="polite">
+            <strong id="backupSafetyTitle">Backup Safety</strong>
+            <p id="backupSafetyDetail">Checking backup status…</p>
+            <small id="lastBackupLabel">Last saved/shared: Never</small>
           </div>
           <button id="backupButton" class="button button-small button-secondary" type="button">Back up</button>
         </article>
@@ -261,6 +262,7 @@
       </button>
       <button class="nav-item" data-view="settings" type="button">
         <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
+        <span id="backupNavBadge" class="nav-alert-badge hidden" aria-hidden="true"></span>
         <span>Settings</span>
       </button>
     </nav>
@@ -436,8 +438,9 @@
           <input id="backupPinConfirm" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="new-password" required>
         </label>
         <p class="privacy-small">This PIN is not stored anywhere. Keep it private and memorable—an encrypted backup cannot be restored without it.</p>
+        <p class="privacy-small">After preparation, tap Save encrypted backup and choose Save to Files → iCloud Drive. Confirm “Synced with iCloud” in Files.</p>
         <p id="backupPinError" class="form-error" role="alert"></p>
-        <p id="backupReadyMessage" class="security-ready hidden">Your encrypted backup is ready.</p>
+        <p id="backupReadyMessage" class="security-ready hidden">Your encrypted backup is ready. Save it to iCloud Drive now.</p>
         <button id="prepareBackupButton" class="button button-primary button-block" type="submit">Prepare encrypted backup</button>
         <button id="saveEncryptedBackupButton" class="button button-primary button-block hidden" type="button">Save encrypted backup</button>
       </form>
@@ -481,6 +484,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=5" defer></script>
+  <script src="app.js?v=6" defer></script>
 </body>
 </html>

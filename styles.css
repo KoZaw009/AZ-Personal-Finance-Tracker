@@ -655,6 +655,38 @@ html[data-theme="dark"] .button-primary {
 .settings-copy { min-width: 0; }
 .settings-copy strong { color: var(--ink); font-size: 14px; }
 .settings-copy p { margin: 3px 0 0; color: var(--muted); font-size: 11px; line-height: 1.35; }
+.settings-copy small { display: block; margin-top: 3px; color: var(--muted); font-size: 9px; line-height: 1.35; }
+
+.backup-safety-card {
+  border-left: 4px solid transparent;
+  transition: border-color .2s ease, background .2s ease;
+}
+
+.backup-safety-card.needs-backup {
+  border-left-color: var(--expense);
+  background: linear-gradient(90deg, var(--expense-soft), var(--surface) 62%);
+}
+
+.backup-safety-card.needs-backup .settings-icon {
+  background: var(--expense-soft);
+  color: var(--expense);
+}
+
+.backup-safety-card.needs-backup .button {
+  border-color: var(--expense);
+  background: var(--expense);
+  color: #fff;
+}
+
+.backup-safety-card.backup-current {
+  border-left-color: var(--income);
+  background: linear-gradient(90deg, var(--income-soft), var(--surface) 62%);
+}
+
+.backup-safety-card.backup-current .settings-icon {
+  background: var(--income-soft);
+  color: var(--income);
+}
 
 .privacy-note {
   margin-top: 16px;
@@ -698,6 +730,7 @@ html[data-theme="dark"] .button-primary {
 html[data-theme="dark"] .bottom-nav { background: rgba(16, 28, 56, .96); }
 
 .nav-item {
+  position: relative;
   display: grid;
   justify-items: center;
   align-content: center;
@@ -713,6 +746,18 @@ html[data-theme="dark"] .bottom-nav { background: rgba(16, 28, 56, .96); }
 .nav-item svg { width: 22px; height: 22px; }
 .nav-item.active { color: var(--navy); }
 html[data-theme="dark"] .nav-item.active { color: var(--gold); }
+
+.nav-alert-badge {
+  position: absolute;
+  top: 8px;
+  left: calc(50% + 7px);
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--expense);
+  box-shadow: 0 0 0 2px rgba(200, 67, 67, .14);
+}
 
 .quick-add {
   position: fixed;

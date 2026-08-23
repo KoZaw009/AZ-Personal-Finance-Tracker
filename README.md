@@ -11,19 +11,22 @@ A private, offline-first Personal Income & Expense Tracker designed for iPhone.
 - Monthly budget tracking
 - Add, edit, search and delete transactions
 - Dedicated **MOM Medicine** and **DAD Expense** categories
+- Dedicated **Charity**, **Maid**, **Relative** and **Personal** categories
 - **Loan Repayments** with Name, Description, Term and Remark
+- Manage income and expense categories inside the app: add, rename, archive and restore
 - Cash, Bank, KBZPay, WavePay and Card accounts
 - Local 4-digit PIN lock
 - Dark mode
 - CSV export for Excel or Apple Numbers
-- JSON backup and restore through Files or iCloud Drive
+- PIN-encrypted backup and restore through Files or iCloud Drive
+- Backward-compatible restore for older unencrypted JSON backups
 - Offline support after the first successful load
 
 ## Privacy
 
 Financial records are stored locally in the browser on the device. They are not stored in this GitHub repository and are not sent to a server.
 
-Create regular JSON backups before clearing Safari website data, deleting the Home Screen app, renaming the repository, or changing devices.
+Create regular encrypted backups before clearing Safari website data, deleting the Home Screen app, renaming the repository, or changing devices.
 
 ## Publish with GitHub Pages
 
@@ -48,4 +51,4 @@ https://kozaw009.github.io/AZ-Personal-Finance-Tracker/
 
 ## Important
 
-The app PIN prevents casual access to the interface but does not encrypt exported backup files.
+The 4-digit App PIN protects access to the interface. Backup files use a separate 6-digit encryption PIN. The Backup PIN is never stored and cannot be recovered if forgotten.

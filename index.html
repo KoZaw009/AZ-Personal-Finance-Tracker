@@ -195,11 +195,21 @@
         </article>
         <article class="settings-card">
           <div class="settings-icon">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h10M4 12h16M4 17h10"/><path d="M18 4v6M15 7h6"/></svg>
+          </div>
+          <div class="settings-copy">
+            <strong>Categories</strong>
+            <p id="categoryStatus">24 active</p>
+          </div>
+          <button id="categoryAction" class="button button-small button-secondary" type="button">Manage</button>
+        </article>
+        <article class="settings-card">
+          <div class="settings-icon">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 19h14"/></svg>
           </div>
           <div class="settings-copy">
-            <strong>Backup</strong>
-            <p>Save a complete JSON backup to Files or iCloud Drive.</p>
+            <strong>Encrypted Backup</strong>
+            <p>Protect a complete backup with a separate 6-digit PIN.</p>
           </div>
           <button id="backupButton" class="button button-small button-secondary" type="button">Back up</button>
         </article>
@@ -209,12 +219,12 @@
           </div>
           <div class="settings-copy">
             <strong>Restore</strong>
-            <p>Restore records from an AZ Finance backup file.</p>
+            <p>Restore encrypted or older JSON backup files.</p>
           </div>
           <button id="restoreButton" class="button button-small button-secondary" type="button">Restore</button>
-          <input id="restoreInput" type="file" accept="application/json,.json" hidden>
+          <input id="restoreInput" type="file" accept=".azfinance,.json,application/json,application/octet-stream" hidden>
         </article>
-        <article class="settings-card">
+        <article class="settings-card settings-card-last">
           <div class="settings-icon">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
           </div>
@@ -226,7 +236,7 @@
         </article>
         <article class="privacy-note">
           <strong>Stored only on this device</strong>
-          <p>Your financial records are kept in this browser on this iPhone. They are not uploaded to GitHub. Create regular backups before clearing website data or changing devices.</p>
+          <p>Your financial records are kept in this browser on this iPhone and are not uploaded to GitHub. Encrypted backups need their separate 6-digit PIN and cannot be recovered if that PIN is forgotten.</p>
         </article>
         <button id="clearDataButton" class="danger-button" type="button">Delete all financial data</button>
       </section>
@@ -362,10 +372,98 @@
           <span>Confirm PIN</span>
           <input id="confirmPin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="new-password" required>
         </label>
-        <p class="privacy-small">The PIN prevents casual access on this device. It does not encrypt your backup files.</p>
+        <p class="privacy-small">The 4-digit App PIN protects this device. Backup files use a separate 6-digit encryption PIN.</p>
         <p id="pinError" class="form-error" role="alert"></p>
         <button class="button button-primary button-block" type="submit">Save PIN</button>
         <button id="removePinButton" class="danger-button hidden" type="button">Remove current PIN</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="categoryModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle">
+    <div class="modal-backdrop" data-close-categories></div>
+    <div class="modal-sheet category-modal-sheet">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">MANAGE CATEGORIES</p>
+          <h2 id="categoryModalTitle">Expense categories</h2>
+        </div>
+        <button class="icon-button" data-close-categories type="button" aria-label="Close">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="category-tabs" role="group" aria-label="Category type">
+        <button class="category-tab" data-category-type="income" type="button">Income</button>
+        <button class="category-tab active" data-category-type="expense" type="button">Expense</button>
+      </div>
+      <form id="categoryForm" class="category-form-card">
+        <input id="categoryEditId" type="hidden">
+        <label class="field-group">
+          <span>Category name</span>
+          <input id="categoryName" type="text" maxlength="40" placeholder="Example: Insurance" required>
+        </label>
+        <p id="categoryError" class="form-error" role="alert"></p>
+        <div class="category-form-actions">
+          <button id="categoryCancelEdit" class="button button-secondary hidden" type="button">Cancel edit</button>
+          <button id="categorySaveButton" class="button button-primary" type="submit">Add category</button>
+        </div>
+      </form>
+      <div id="categoryList" class="category-manage-list"></div>
+      <p class="privacy-small category-help">Archive hides a category from new transactions while keeping all existing records. Archived categories can be restored at any time.</p>
+    </div>
+  </div>
+
+  <div id="backupPinModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="backupPinTitle">
+    <div class="modal-backdrop" data-close-backup-pin></div>
+    <div class="dialog-card">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">ENCRYPTED BACKUP</p>
+          <h2 id="backupPinTitle">Create a backup PIN</h2>
+        </div>
+        <button class="icon-button" data-close-backup-pin type="button" aria-label="Close">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <form id="backupPinForm">
+        <label class="field-group">
+          <span>6-digit Backup PIN</span>
+          <input id="backupPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="new-password" required>
+        </label>
+        <label class="field-group">
+          <span>Confirm Backup PIN</span>
+          <input id="backupPinConfirm" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="new-password" required>
+        </label>
+        <p class="privacy-small">This PIN is not stored anywhere. Keep it private and memorable—an encrypted backup cannot be restored without it.</p>
+        <p id="backupPinError" class="form-error" role="alert"></p>
+        <p id="backupReadyMessage" class="security-ready hidden">Your encrypted backup is ready.</p>
+        <button id="prepareBackupButton" class="button button-primary button-block" type="submit">Prepare encrypted backup</button>
+        <button id="saveEncryptedBackupButton" class="button button-primary button-block hidden" type="button">Save encrypted backup</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="restorePinModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="restorePinTitle">
+    <div class="modal-backdrop" data-close-restore-pin></div>
+    <div class="dialog-card">
+      <div class="modal-header">
+        <div>
+          <p class="eyebrow">ENCRYPTED RESTORE</p>
+          <h2 id="restorePinTitle">Unlock backup</h2>
+        </div>
+        <button class="icon-button" data-close-restore-pin type="button" aria-label="Close">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <form id="restorePinForm">
+        <label class="field-group">
+          <span>6-digit Backup PIN</span>
+          <input id="restorePin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required>
+        </label>
+        <p class="privacy-small">Enter the PIN that was used when this backup was created.</p>
+        <p id="restorePinError" class="form-error" role="alert"></p>
+        <button class="button button-primary button-block" type="submit">Unlock backup</button>
       </form>
     </div>
   </div>
@@ -383,6 +481,6 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=4" defer></script>
+  <script src="app.js?v=5" defer></script>
 </body>
 </html>

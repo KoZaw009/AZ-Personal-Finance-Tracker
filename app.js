@@ -3,60 +3,49 @@
 
   var STORE_KEY = "az_personal_finance_v1";
   var SESSION_KEY = "az_finance_unlocked";
-  var VERSION = 1;
-  var INCOME_CATEGORIES = [
-    "Salary",
-    "Business Income",
-    "Commission",
-    "Investment",
-    "Gift",
-    "Other Income"
-  ];
-  var EXPENSE_CATEGORIES = [
-    "Food & Dining",
-    "Transportation",
-    "Shopping",
-    "Bills & Utilities",
-    "Housing",
-    "Healthcare",
-    "Education",
-    "Travel",
-    "Entertainment",
-    "Family",
-    "MOM Medicine",
-    "DAD Expense",
-    "Loan Repayments",
-    "Other Expenses"
-  ];
-  var CATEGORY_CODES = {
-    "Salary": "SL",
-    "Business Income": "BI",
-    "Commission": "CM",
-    "Investment": "IV",
-    "Gift": "GF",
-    "Other Income": "IN",
-    "Food & Dining": "FD",
-    "Transportation": "TR",
-    "Shopping": "SH",
-    "Bills & Utilities": "BU",
-    "Housing": "HO",
-    "Healthcare": "HC",
-    "Education": "ED",
-    "Travel": "TV",
-    "Entertainment": "EN",
-    "Family": "FM",
-    "MOM Medicine": "MM",
-    "DAD Expense": "DE",
-    "Loan Repayments": "LR",
-    "Other Expenses": "OT"
+  var VERSION = 2;
+  var BACKUP_FORMAT = "az-finance-encrypted-backup";
+  var BACKUP_ITERATIONS = 310000;
+  var DEFAULT_CATEGORIES = {
+    income: [
+      { id: "income-salary", name: "Salary", code: "SL" },
+      { id: "income-business", name: "Business Income", code: "BI" },
+      { id: "income-commission", name: "Commission", code: "CM" },
+      { id: "income-investment", name: "Investment", code: "IV" },
+      { id: "income-gift", name: "Gift", code: "GF" },
+      { id: "income-other", name: "Other Income", code: "IN" }
+    ],
+    expense: [
+      { id: "expense-food", name: "Food & Dining", code: "FD" },
+      { id: "expense-transport", name: "Transportation", code: "TR" },
+      { id: "expense-shopping", name: "Shopping", code: "SH" },
+      { id: "expense-bills", name: "Bills & Utilities", code: "BU" },
+      { id: "expense-housing", name: "Housing", code: "HO" },
+      { id: "expense-healthcare", name: "Healthcare", code: "HC" },
+      { id: "expense-education", name: "Education", code: "ED" },
+      { id: "expense-travel", name: "Travel", code: "TV" },
+      { id: "expense-entertainment", name: "Entertainment", code: "EN" },
+      { id: "expense-family", name: "Family", code: "FM" },
+      { id: "expense-mom-medicine", name: "MOM Medicine", code: "MM" },
+      { id: "expense-dad", name: "DAD Expense", code: "DE" },
+      { id: "expense-charity", name: "Charity", code: "CH" },
+      { id: "expense-maid", name: "Maid", code: "MA" },
+      { id: "expense-relative", name: "Relative", code: "RE" },
+      { id: "expense-personal", name: "Personal", code: "PE" },
+      { id: "expense-loan", name: "Loan Repayments", code: "LR", special: "loan" },
+      { id: "expense-other", name: "Other Expenses", code: "OT" }
+    ]
   };
 
   var data = loadStore();
   var currentMonth = new Date();
   currentMonth.setDate(1);
   var currentView = "home";
+  var categoryManagerType = "expense";
   var confirmCallback = null;
   var toastTimer = null;
+  var pendingBackupFile = null;
+  var pendingEncryptedRestore = null;
 
   function $(id) {
     return document.getElementById(id);
@@ -67,6 +56,7 @@
       version: VERSION,
       transactions: [],
       monthlyBudgets: {},
+      categories: cloneDefaultCategories(),
       settings: {
         theme: "light",
         pinHash: ""
@@ -82,6 +72,7 @@
       saved.settings = saved.settings || {};
       saved.settings.theme = saved.settings.theme || "light";
       saved.settings.pinHash = saved.settings.pinHash || "";
+      normalizeCategories(saved);
       return saved;
     } catch (error) {
       return defaultStore();
@@ -149,6 +140,93 @@
     return Date.now().toString(36) + Math.random().toString(36).slice(2);
   }
 
+  function cloneDefaultCategories() {
+    return JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
+  }
+
+  function categoryCodeFromName(name) {
+    var words = String(name || "").trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return "CT";
+    if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+    return (words[0][0] + words[1][0]).toUpperCase();
+  }
+
+  function normalizeCategoryItem(item, type) {
+    if (typeof item === "string") {
+      return {
+        id: "legacy-" + type + "-" + uid(),
+        name: item.trim(),
+        code: categoryCodeFromName(item),
+        archived: false,
+        special: ""
+      };
+    }
+    return {
+      id: String(item && item.id || "custom-" + type + "-" + uid()),
+      name: String(item && item.name || "Unnamed category").trim(),
+      code: String(item && item.code || categoryCodeFromName(item && item.name)),
+      archived: Boolean(item && item.archived),
+      special: String(item && item.special || "")
+    };
+  }
+
+  function normalizeCategories(store) {
+    store.categories = store.categories || { income: [], expense: [] };
+    ["income", "expense"].forEach(function (type) {
+      var current = Array.isArray(store.categories[type]) ? store.categories[type].map(function (item) {
+        return normalizeCategoryItem(item, type);
+      }) : [];
+
+      DEFAULT_CATEGORIES[type].forEach(function (defaultCategory) {
+        var match = current.find(function (item) {
+          return item.id === defaultCategory.id || item.name.toLowerCase() === defaultCategory.name.toLowerCase();
+        });
+        if (!match) {
+          current.push(normalizeCategoryItem(defaultCategory, type));
+        } else {
+          if (!match.code) match.code = defaultCategory.code;
+          if (defaultCategory.special) match.special = defaultCategory.special;
+        }
+      });
+      store.categories[type] = current;
+    });
+
+    store.transactions.forEach(function (transaction) {
+      var type = transaction.type === "income" ? "income" : "expense";
+      var category = store.categories[type].find(function (item) {
+        return transaction.categoryId && item.id === transaction.categoryId;
+      }) || store.categories[type].find(function (item) {
+        return item.name.toLowerCase() === String(transaction.category || "").toLowerCase();
+      });
+      if (!category) {
+        category = normalizeCategoryItem(transaction.category || (type === "income" ? "Other Income" : "Other Expenses"), type);
+        store.categories[type].push(category);
+      }
+      transaction.categoryId = category.id;
+      transaction.category = category.name;
+    });
+  }
+
+  function categoriesFor(type) {
+    return data.categories[type === "income" ? "income" : "expense"];
+  }
+
+  function findCategory(type, id, name) {
+    var list = categoriesFor(type);
+    return list.find(function (item) { return id && item.id === id; }) || list.find(function (item) {
+      return name && item.name.toLowerCase() === String(name).toLowerCase();
+    });
+  }
+
+  function categoryForTransaction(transaction) {
+    return findCategory(transaction.type, transaction.categoryId, transaction.category);
+  }
+
+  function isLoanCategory(type, id, name) {
+    var category = findCategory(type, id, name);
+    return Boolean(category && category.special === "loan");
+  }
+
   function monthlyTransactions() {
     var key = monthKey(currentMonth);
     return data.transactions.filter(function (transaction) {
@@ -183,7 +261,7 @@
   }
 
   function transactionTitle(transaction) {
-    if (transaction.category === "Loan Repayments" && transaction.loan && transaction.loan.name) {
+    if (isLoanCategory(transaction.type, transaction.categoryId, transaction.category) && transaction.loan && transaction.loan.name) {
       return transaction.loan.name;
     }
     return transaction.description || transaction.category || "Transaction";
@@ -191,7 +269,7 @@
 
   function transactionSubtitle(transaction) {
     var parts = [transaction.category, transaction.account];
-    if (transaction.category === "Loan Repayments" && transaction.loan) {
+    if (isLoanCategory(transaction.type, transaction.categoryId, transaction.category) && transaction.loan) {
       if (transaction.loan.term) parts.push(transaction.loan.term);
       if (transaction.loan.remark) parts.push(transaction.loan.remark);
     }
@@ -201,7 +279,8 @@
   function renderTransactionItem(transaction) {
     var isIncome = transaction.type === "income";
     var sign = isIncome ? "+" : "−";
-    var code = CATEGORY_CODES[transaction.category] || (isIncome ? "IN" : "EX");
+    var category = categoryForTransaction(transaction);
+    var code = category ? category.code : categoryCodeFromName(transaction.category || (isIncome ? "Income" : "Expense"));
     return [
       '<button class="transaction-item" type="button" data-edit-id="', escapeHtml(transaction.id), '">',
       '<span class="transaction-icon ', isIncome ? "income" : "", '">', escapeHtml(code), "</span>",
@@ -251,10 +330,10 @@
   function renderTransactions() {
     var query = $("transactionSearch").value.trim().toLowerCase();
     var type = $("typeFilter").value;
-    var category = $("categoryFilter").value;
+    var categoryId = $("categoryFilter").value;
     var filtered = data.transactions.filter(function (transaction) {
       if (type !== "all" && transaction.type !== type) return false;
-      if (category !== "all" && transaction.category !== category) return false;
+      if (categoryId !== "all" && transaction.categoryId !== categoryId) return false;
       if (!query) return true;
       var loan = transaction.loan || {};
       var haystack = [
@@ -315,6 +394,132 @@
     $("pinStatus").textContent = hasPin ? "4-digit PIN is enabled" : "No PIN is set";
     $("pinAction").textContent = hasPin ? "Change" : "Set PIN";
     $("removePinButton").classList.toggle("hidden", !hasPin);
+    var activeCount = categoriesFor("income").filter(function (item) { return !item.archived; }).length +
+      categoriesFor("expense").filter(function (item) { return !item.archived; }).length;
+    var archivedCount = categoriesFor("income").filter(function (item) { return item.archived; }).length +
+      categoriesFor("expense").filter(function (item) { return item.archived; }).length;
+    $("categoryStatus").textContent = activeCount + " active" + (archivedCount ? " · " + archivedCount + " archived" : "");
+  }
+
+  function renderCategoryManager() {
+    document.querySelectorAll("[data-category-type]").forEach(function (button) {
+      button.classList.toggle("active", button.getAttribute("data-category-type") === categoryManagerType);
+    });
+    var list = categoriesFor(categoryManagerType);
+    $("categoryList").innerHTML = list.map(function (category) {
+      return [
+        '<div class="category-manage-row ', category.archived ? "archived" : "", '">',
+        '<span class="category-code">', escapeHtml(category.code), "</span>",
+        '<span class="category-manage-copy"><strong>', escapeHtml(category.name), "</strong><small>",
+        category.archived ? "Archived" : "Active",
+        category.special === "loan" ? " · Loan detail fields" : "",
+        "</small></span>",
+        '<span class="category-row-actions">',
+        '<button class="mini-action" type="button" data-category-edit="', escapeHtml(category.id), '">Rename</button>',
+        '<button class="mini-action" type="button" data-category-toggle="', escapeHtml(category.id), '">',
+        category.archived ? "Restore" : "Archive", "</button></span></div>"
+      ].join("");
+    }).join("");
+    $("categoryModalTitle").textContent = categoryManagerType === "income" ? "Income categories" : "Expense categories";
+  }
+
+  function resetCategoryForm() {
+    $("categoryForm").reset();
+    $("categoryEditId").value = "";
+    $("categoryError").textContent = "";
+    $("categorySaveButton").textContent = "Add category";
+    $("categoryCancelEdit").classList.add("hidden");
+  }
+
+  function openCategoryModal() {
+    categoryManagerType = "expense";
+    resetCategoryForm();
+    renderCategoryManager();
+    $("categoryModal").classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeCategoryModal() {
+    $("categoryModal").classList.add("hidden");
+    document.body.style.overflow = "";
+    resetCategoryForm();
+  }
+
+  function setCategoryManagerType(type) {
+    categoryManagerType = type === "income" ? "income" : "expense";
+    resetCategoryForm();
+    renderCategoryManager();
+  }
+
+  function startCategoryRename(id) {
+    var category = findCategory(categoryManagerType, id);
+    if (!category) return;
+    $("categoryEditId").value = category.id;
+    $("categoryName").value = category.name;
+    $("categorySaveButton").textContent = "Save name";
+    $("categoryCancelEdit").classList.remove("hidden");
+    $("categoryName").focus();
+  }
+
+  function saveCategory(event) {
+    event.preventDefault();
+    var name = $("categoryName").value.trim().replace(/\s+/g, " ");
+    var editId = $("categoryEditId").value;
+    if (name.length < 2 || name.length > 40) {
+      $("categoryError").textContent = "Use a category name between 2 and 40 characters.";
+      return;
+    }
+    var duplicate = categoriesFor(categoryManagerType).find(function (category) {
+      return category.id !== editId && category.name.toLowerCase() === name.toLowerCase();
+    });
+    if (duplicate) {
+      $("categoryError").textContent = "This category name already exists.";
+      return;
+    }
+
+    if (editId) {
+      var category = findCategory(categoryManagerType, editId);
+      if (!category) return;
+      category.name = name;
+      if (!category.special) category.code = categoryCodeFromName(name);
+      data.transactions.forEach(function (transaction) {
+        if (transaction.categoryId === category.id) transaction.category = name;
+      });
+      showToast("Category renamed.");
+    } else {
+      categoriesFor(categoryManagerType).push({
+        id: "custom-" + categoryManagerType + "-" + uid(),
+        name: name,
+        code: categoryCodeFromName(name),
+        archived: false,
+        special: ""
+      });
+      showToast("Category added.");
+    }
+    saveStore();
+    populateCategoryFilter();
+    renderSettings();
+    resetCategoryForm();
+    renderCategoryManager();
+  }
+
+  function toggleCategoryArchive(id) {
+    var category = findCategory(categoryManagerType, id);
+    if (!category) return;
+    if (!category.archived) {
+      var activeCount = categoriesFor(categoryManagerType).filter(function (item) { return !item.archived; }).length;
+      if (activeCount <= 1) {
+        showToast("Keep at least one active category.");
+        return;
+      }
+    }
+    category.archived = !category.archived;
+    saveStore();
+    populateCategoryFilter();
+    updateCategoryOptions($("transactionType").value, $("transactionCategory").value);
+    renderSettings();
+    renderCategoryManager();
+    showToast(category.archived ? "Category archived." : "Category restored.");
   }
 
   function renderAll() {
@@ -347,32 +552,41 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function updateCategoryOptions(type, selected) {
-    var categories = type === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+  function updateCategoryOptions(type, selectedId) {
+    var categories = categoriesFor(type).filter(function (category) {
+      return !category.archived || category.id === selectedId;
+    });
     $("transactionCategory").innerHTML = categories.map(function (category) {
-      return '<option value="' + escapeHtml(category) + '">' + escapeHtml(category) + "</option>";
+      return '<option value="' + escapeHtml(category.id) + '">' + escapeHtml(category.name) + "</option>";
     }).join("");
-    if (selected && categories.indexOf(selected) !== -1) $("transactionCategory").value = selected;
+    if (selectedId && categories.some(function (category) { return category.id === selectedId; })) {
+      $("transactionCategory").value = selectedId;
+    }
     toggleLoanFields();
   }
 
   function populateCategoryFilter() {
-    var all = INCOME_CATEGORIES.concat(EXPENSE_CATEGORIES);
+    var all = categoriesFor("income").concat(categoriesFor("expense"));
+    var current = $("categoryFilter").value || "all";
     $("categoryFilter").innerHTML = '<option value="all">All categories</option>' + all.map(function (category) {
-      return '<option value="' + escapeHtml(category) + '">' + escapeHtml(category) + "</option>";
+      return '<option value="' + escapeHtml(category.id) + '">' + escapeHtml(category.name) + (category.archived ? " (Archived)" : "") + "</option>";
     }).join("");
+    if (current === "all" || all.some(function (category) { return category.id === current; })) {
+      $("categoryFilter").value = current;
+    }
   }
 
-  function setTransactionType(type, selectedCategory) {
+  function setTransactionType(type, selectedCategoryId) {
     $("transactionType").value = type;
     document.querySelectorAll(".segment").forEach(function (button) {
       button.classList.toggle("active", button.getAttribute("data-type") === type);
     });
-    updateCategoryOptions(type, selectedCategory);
+    updateCategoryOptions(type, selectedCategoryId);
   }
 
   function toggleLoanFields() {
-    var isLoan = $("transactionType").value === "expense" && $("transactionCategory").value === "Loan Repayments";
+    var type = $("transactionType").value;
+    var isLoan = type === "expense" && isLoanCategory(type, $("transactionCategory").value);
     $("loanFields").classList.toggle("hidden", !isLoan);
     $("standardFields").classList.toggle("hidden", isLoan);
     $("loanName").required = isLoan;
@@ -399,7 +613,7 @@
       $("transactionAmount").value = transaction.amount;
       $("transactionDate").value = transaction.date;
       $("transactionAccount").value = transaction.account || "Cash";
-      setTransactionType(transaction.type, transaction.category);
+      setTransactionType(transaction.type, transaction.categoryId);
       $("transactionDescription").value = transaction.description || "";
       $("transactionNotes").value = transaction.notes || "";
       var loan = transaction.loan || {};
@@ -428,8 +642,9 @@
     var amount = Math.round(Number($("transactionAmount").value));
     var date = $("transactionDate").value;
     var account = $("transactionAccount").value;
-    var category = $("transactionCategory").value;
-    var isLoan = type === "expense" && category === "Loan Repayments";
+    var categoryId = $("transactionCategory").value;
+    var category = findCategory(type, categoryId);
+    var isLoan = type === "expense" && Boolean(category && category.special === "loan");
     var description = $("transactionDescription").value.trim();
     var loanName = $("loanName").value.trim();
 
@@ -453,7 +668,8 @@
       amount: amount,
       date: date,
       account: account,
-      category: category,
+      categoryId: category.id,
+      category: category.name,
       description: isLoan ? "" : description,
       notes: isLoan ? "" : $("transactionNotes").value.trim(),
       loan: isLoan ? {
@@ -610,10 +826,10 @@
       var file = new File([blob], fileName, { type: blob.type });
       if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ title: title, files: [file] });
-        return;
+        return true;
       }
     } catch (error) {
-      if (error && error.name === "AbortError") return;
+      if (error && error.name === "AbortError") return false;
     }
     var url = URL.createObjectURL(blob);
     var link = document.createElement("a");
@@ -623,20 +839,145 @@
     link.click();
     link.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+    return true;
   }
 
-  function createBackup() {
-    var backup = {
+  function backupPayload() {
+    return {
       app: "AZ Personal Finance Tracker",
       version: VERSION,
       exportedAt: new Date().toISOString(),
       currency: "MMK",
       transactions: data.transactions,
       monthlyBudgets: data.monthlyBudgets,
+      categories: data.categories,
       settings: { theme: data.settings.theme }
     };
-    var blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
-    shareOrDownload(blob, "AZ-Finance-Backup-" + fileNameDate() + ".json", "AZ Finance Backup");
+  }
+
+  function bytesToBase64(bytes) {
+    var binary = "";
+    var view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    for (var index = 0; index < view.length; index += 1) binary += String.fromCharCode(view[index]);
+    return btoa(binary);
+  }
+
+  function base64ToBytes(value) {
+    var binary = atob(String(value || ""));
+    var bytes = new Uint8Array(binary.length);
+    for (var index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    return bytes;
+  }
+
+  async function deriveBackupKey(pin, salt, usages, iterations) {
+    var rounds = Number(iterations || BACKUP_ITERATIONS);
+    if (!Number.isInteger(rounds) || rounds < 100000 || rounds > 1000000) {
+      throw new Error("Unsupported backup settings");
+    }
+    var keyMaterial = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(pin),
+      "PBKDF2",
+      false,
+      ["deriveKey"]
+    );
+    return crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt: salt, iterations: rounds, hash: "SHA-256" },
+      keyMaterial,
+      { name: "AES-GCM", length: 256 },
+      false,
+      usages
+    );
+  }
+
+  function resetBackupPinModal() {
+    $("backupPinForm").reset();
+    $("backupPinError").textContent = "";
+    $("prepareBackupButton").classList.remove("hidden");
+    $("prepareBackupButton").disabled = false;
+    $("prepareBackupButton").textContent = "Prepare encrypted backup";
+    $("saveEncryptedBackupButton").classList.add("hidden");
+    $("backupReadyMessage").classList.add("hidden");
+    pendingBackupFile = null;
+  }
+
+  function openBackupPinModal() {
+    if (!window.crypto || !window.crypto.subtle) {
+      showToast("Encrypted backup is not supported in this browser.");
+      return;
+    }
+    resetBackupPinModal();
+    $("backupPinModal").classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+    setTimeout(function () { $("backupPin").focus(); }, 150);
+  }
+
+  function closeBackupPinModal() {
+    $("backupPinModal").classList.add("hidden");
+    document.body.style.overflow = "";
+    resetBackupPinModal();
+  }
+
+  async function prepareEncryptedBackup(event) {
+    event.preventDefault();
+    var pin = $("backupPin").value;
+    var confirmPin = $("backupPinConfirm").value;
+    if (!/^[0-9]{6}$/.test(pin)) {
+      $("backupPinError").textContent = "Use exactly six numbers.";
+      return;
+    }
+    if (pin !== confirmPin) {
+      $("backupPinError").textContent = "The backup PINs do not match.";
+      return;
+    }
+
+    $("backupPinError").textContent = "";
+    $("prepareBackupButton").disabled = true;
+    $("prepareBackupButton").textContent = "Encrypting…";
+    try {
+      var salt = crypto.getRandomValues(new Uint8Array(16));
+      var iv = crypto.getRandomValues(new Uint8Array(12));
+      var key = await deriveBackupKey(pin, salt, ["encrypt"], BACKUP_ITERATIONS);
+      var plaintext = new TextEncoder().encode(JSON.stringify(backupPayload()));
+      var ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, plaintext);
+      var container = {
+        app: "AZ Personal Finance Tracker",
+        format: BACKUP_FORMAT,
+        formatVersion: 1,
+        exportedAt: new Date().toISOString(),
+        encryption: {
+          algorithm: "AES-GCM",
+          keyLength: 256,
+          kdf: "PBKDF2",
+          hash: "SHA-256",
+          iterations: BACKUP_ITERATIONS,
+          salt: bytesToBase64(salt),
+          iv: bytesToBase64(iv)
+        },
+        ciphertext: bytesToBase64(ciphertext)
+      };
+      pendingBackupFile = {
+        blob: new Blob([JSON.stringify(container)], { type: "application/octet-stream" }),
+        name: "AZ-Finance-Encrypted-Backup-" + fileNameDate() + ".azfinance"
+      };
+      $("prepareBackupButton").classList.add("hidden");
+      $("saveEncryptedBackupButton").classList.remove("hidden");
+      $("backupReadyMessage").classList.remove("hidden");
+      $("backupPin").value = "";
+      $("backupPinConfirm").value = "";
+    } catch (error) {
+      $("backupPinError").textContent = "The encrypted backup could not be prepared. Please try again.";
+      $("prepareBackupButton").disabled = false;
+      $("prepareBackupButton").textContent = "Prepare encrypted backup";
+    }
+  }
+
+  async function savePreparedBackup() {
+    if (!pendingBackupFile) return;
+    var saved = await shareOrDownload(pendingBackupFile.blob, pendingBackupFile.name, "AZ Finance Encrypted Backup");
+    if (!saved) return;
+    closeBackupPinModal();
+    showToast("Encrypted backup saved or shared.");
   }
 
   function csvCell(value) {
@@ -669,27 +1010,103 @@
     shareOrDownload(blob, "AZ-Finance-Transactions-" + fileNameDate() + ".csv", "AZ Finance Transactions");
   }
 
+  function applyRestoredBackup(restored, wasLegacy) {
+    if (!restored || !Array.isArray(restored.transactions) || typeof restored.monthlyBudgets !== "object") {
+      throw new Error("Invalid backup");
+    }
+    showConfirm(
+      "Restore this backup?",
+      "Current transactions, budgets and categories will be replaced. Your App PIN will stay unchanged." +
+        (wasLegacy ? " This older backup file was not encrypted." : ""),
+      "Restore",
+      function () {
+        var currentPinHash = data.settings.pinHash;
+        var nextData = {
+          version: VERSION,
+          transactions: restored.transactions,
+          monthlyBudgets: restored.monthlyBudgets || {},
+          categories: restored.categories || null,
+          settings: {
+            theme: restored.settings && restored.settings.theme ? restored.settings.theme : data.settings.theme,
+            pinHash: currentPinHash
+          }
+        };
+        normalizeCategories(nextData);
+        data = nextData;
+        applyTheme(data.settings.theme);
+        saveStore();
+        closeConfirm();
+        populateCategoryFilter();
+        updateCategoryOptions("expense");
+        renderAll();
+        showToast("Backup restored successfully.");
+      }
+    );
+  }
+
+  function openRestorePinModal(container) {
+    pendingEncryptedRestore = container;
+    $("restorePinForm").reset();
+    $("restorePinError").textContent = "";
+    $("restorePinModal").classList.remove("hidden");
+    document.body.style.overflow = "hidden";
+    setTimeout(function () { $("restorePin").focus(); }, 150);
+  }
+
+  function closeRestorePinModal() {
+    $("restorePinModal").classList.add("hidden");
+    document.body.style.overflow = "";
+    $("restorePinForm").reset();
+    $("restorePinError").textContent = "";
+    pendingEncryptedRestore = null;
+    $("restoreInput").value = "";
+  }
+
+  async function unlockEncryptedRestore(event) {
+    event.preventDefault();
+    var pin = $("restorePin").value;
+    if (!/^[0-9]{6}$/.test(pin)) {
+      $("restorePinError").textContent = "Enter the 6-digit PIN used for this backup.";
+      return;
+    }
+    try {
+      var container = pendingEncryptedRestore;
+      if (!container || container.format !== BACKUP_FORMAT || !container.encryption || !container.ciphertext ||
+        container.encryption.algorithm !== "AES-GCM" || container.encryption.kdf !== "PBKDF2") {
+        throw new Error("Invalid encrypted backup");
+      }
+      var salt = base64ToBytes(container.encryption.salt);
+      var iv = base64ToBytes(container.encryption.iv);
+      var key = await deriveBackupKey(pin, salt, ["decrypt"], container.encryption.iterations);
+      var plaintext = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: iv },
+        key,
+        base64ToBytes(container.ciphertext)
+      );
+      var restored = JSON.parse(new TextDecoder().decode(plaintext));
+      closeRestorePinModal();
+      applyRestoredBackup(restored, false);
+    } catch (error) {
+      $("restorePinError").textContent = "Incorrect PIN or damaged backup file.";
+      $("restorePin").value = "";
+      $("restorePin").focus();
+    }
+  }
+
   function restoreBackup(file) {
     if (!file) return;
     var reader = new FileReader();
     reader.onload = function () {
       try {
         var restored = JSON.parse(reader.result);
-        if (!restored || !Array.isArray(restored.transactions) || typeof restored.monthlyBudgets !== "object") {
-          throw new Error("Invalid backup");
+        if (restored && restored.format === BACKUP_FORMAT) {
+          openRestorePinModal(restored);
+          return;
         }
-        showConfirm("Restore this backup?", "Current transactions and budgets will be replaced. Your app PIN will stay unchanged.", "Restore", function () {
-          data.transactions = restored.transactions;
-          data.monthlyBudgets = restored.monthlyBudgets || {};
-          if (restored.settings && restored.settings.theme) applyTheme(restored.settings.theme);
-          saveStore();
-          closeConfirm();
-          renderAll();
-          showToast("Backup restored successfully.");
-        });
+        applyRestoredBackup(restored, true);
+        $("restoreInput").value = "";
       } catch (error) {
         showToast("This file is not a valid AZ Finance backup.");
-      } finally {
         $("restoreInput").value = "";
       }
     };
@@ -768,10 +1185,34 @@
       element.addEventListener("click", closePinModal);
     });
     $("unlockForm").addEventListener("submit", unlockApp);
-    $("backupButton").addEventListener("click", createBackup);
+    $("categoryAction").addEventListener("click", openCategoryModal);
+    document.querySelectorAll("[data-category-type]").forEach(function (button) {
+      button.addEventListener("click", function () { setCategoryManagerType(button.getAttribute("data-category-type")); });
+    });
+    $("categoryForm").addEventListener("submit", saveCategory);
+    $("categoryCancelEdit").addEventListener("click", resetCategoryForm);
+    $("categoryList").addEventListener("click", function (event) {
+      var editButton = event.target.closest("[data-category-edit]");
+      var toggleButton = event.target.closest("[data-category-toggle]");
+      if (editButton) startCategoryRename(editButton.getAttribute("data-category-edit"));
+      if (toggleButton) toggleCategoryArchive(toggleButton.getAttribute("data-category-toggle"));
+    });
+    document.querySelectorAll("[data-close-categories]").forEach(function (element) {
+      element.addEventListener("click", closeCategoryModal);
+    });
+    $("backupButton").addEventListener("click", openBackupPinModal);
+    $("backupPinForm").addEventListener("submit", prepareEncryptedBackup);
+    $("saveEncryptedBackupButton").addEventListener("click", savePreparedBackup);
+    document.querySelectorAll("[data-close-backup-pin]").forEach(function (element) {
+      element.addEventListener("click", closeBackupPinModal);
+    });
     $("csvButton").addEventListener("click", exportCsv);
     $("restoreButton").addEventListener("click", function () { $("restoreInput").click(); });
     $("restoreInput").addEventListener("change", function () { restoreBackup($("restoreInput").files[0]); });
+    $("restorePinForm").addEventListener("submit", unlockEncryptedRestore);
+    document.querySelectorAll("[data-close-restore-pin]").forEach(function (element) {
+      element.addEventListener("click", closeRestorePinModal);
+    });
     $("clearDataButton").addEventListener("click", clearFinancialData);
     $("confirmCancel").addEventListener("click", closeConfirm);
     $("confirmAccept").addEventListener("click", function () {
@@ -781,12 +1222,16 @@
       if (event.key !== "Escape") return;
       if (!$("transactionModal").classList.contains("hidden")) closeTransactionModal();
       if (!$("pinModal").classList.contains("hidden")) closePinModal();
+      if (!$("categoryModal").classList.contains("hidden")) closeCategoryModal();
+      if (!$("backupPinModal").classList.contains("hidden")) closeBackupPinModal();
+      if (!$("restorePinModal").classList.contains("hidden")) closeRestorePinModal();
       if (!$("confirmModal").classList.contains("hidden")) closeConfirm();
     });
   }
 
   function init() {
     applyTheme(data.settings.theme);
+    saveStore();
     populateCategoryFilter();
     updateCategoryOptions("expense");
     $("transactionDate").value = todayString();
